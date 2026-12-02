@@ -4,6 +4,12 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 ---
 
+## 📻 December 2, 2026 — iHeart Live Station Links
+
+- **`u` and `qa` now play iHeart live station links** such as `https://www.iheart.com/live/2045/`. The page itself is built by JavaScript, so the bot could not find audio in it. It now asks iHeart's public station lookup for the station's real stream (plain audio stream first, HLS as a fallback) and plays that. Podcast and artist pages are not supported.
+
+---
+
 ## 🔊 November 28, 2026 — Volume Leveling
 
 - **Every song is brought to the same level.** YouTube stores how much louder than its reference level each song is (`loudnessDb`). The YouTube bridge now passes that number on (`loudness_db` in `/resolve` and search results) and the player turns each song down by that much (mpv `replaygain-fallback`, set before each song). The level is fixed for the whole song: nothing moves inside it. Songs already quieter than the reference are left alone.
