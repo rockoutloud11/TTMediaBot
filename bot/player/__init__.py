@@ -1,6 +1,7 @@
 from __future__ import annotations
 import html
 import logging
+import re
 import time
 import threading
 from typing import Any, Dict, Callable, List, Optional, TYPE_CHECKING
@@ -21,6 +22,27 @@ if TYPE_CHECKING:
 
 PREFETCH_DELAY_SECONDS = 0.05
 
+_ATTRIBUTE_RE = re.compile(r'([A-Za-z_][\w-]*)="([^"]*)"')
+
+
+def clean_stream_title(text: str) -> str:
+    """Tidies a radio stream's 'now playing' text.
+
+    Some stations (iHeart, for one) send it as a string of attributes, like
+    'Slogan - text="Song" song_spot="M" MediaBaseId="0" ...'. When it looks
+    like that, only the artist/title (or text) values are kept.
+    """
+    pairs = _ATTRIBUTE_RE.findall(text or "")
+    if len(pairs) < 3:
+        return text
+    attributes: Dict[str, str] = {}
+    for key, value in pairs:
+        attributes.setdefault(key.lower(), value.strip())
+    artist = attributes.get("artist", "")
+    title = attributes.get("title") or attributes.get("text") or ""
+    parts = [part for part in (artist, title) if part]
+    return " - ".join(parts) if parts else text
+
 
 class Player:
     def __init__(self, bot: Bot):
@@ -40,11 +62,16 @@ class Player:
             "demuxer_max_back_bytes": 8388608,
             "demuxer_readahead_secs": 20,
             "stream_buffer_size": 131072,
-            "network_timeout": 30,
+            "network_timeout": 120,
             "video": False,
             "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36",
             "ytdl": False,
         }
+        # Volume leveling: one fixed gain per song (set in _play), nothing
+        # changes inside a song. mpv applies it as a replay-gain fallback.
+        mpv_options["replaygain"] = "track" if self.config.normalize_volume else "no"
+        mpv_options["replaygain_fallback"] = 0
+        mpv_options["replaygain_clip"] = False
         mpv_options.update(self.config.player_options)
         self._default_user_agent = mpv_options.get("user_agent", "")
         try:
@@ -72,6 +99,55 @@ class Player:
         self._prefetch_timer: Optional[threading.Timer] = None
 
         self.queue: QueueManager = QueueManager()
+
+    @property
+    def volume_leveling(self) -> bool:
+        return bool(self.config.normalize_volume)
+
+    def _leveling_gain_db(self, track: Optional[Track]) -> float:
+        """The fixed gain (dB) that brings this song to YouTube's reference level.
+
+        YouTube stores how much louder than its reference each song is
+        ('loudness_db'); turning the song down by that much is what the
+        YouTube app does. Songs already below the reference are left alone
+        unless normalize_max_boost_db allows raising them. 0 if unknown.
+        """
+        if not self.config.normalize_volume or track is None:
+            return 0.0
+        info = getattr(track, "extra_info", None) or {}
+        value = info.get("loudness_db")
+        if value is None or isinstance(value, bool):
+            return 0.0
+        try:
+            loudness = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        if loudness != loudness or abs(loudness) > 60:  # NaN or nonsense
+            return 0.0
+        gain = -loudness
+        return max(-abs(self.config.normalize_max_cut_db), min(abs(self.config.normalize_max_boost_db), gain))
+
+    def _apply_leveling(self, track: Optional[Track]) -> None:
+        # Never let a leveling problem stop a song from playing.
+        try:
+            gain = self._leveling_gain_db(track)
+            self._player.replaygain_fallback = gain
+            info = (getattr(track, "extra_info", None) or {}) if track is not None else {}
+            logging.info(
+                f"[Player] volume leveling: loudness_db={info.get('loudness_db')} gain_db={gain:.1f}"
+            )
+        except Exception as e:  # noqa: BLE001
+            logging.debug(f"[Player] Could not apply volume leveling gain: {e}")
+
+    def set_volume_leveling(self, enabled: bool) -> None:
+        """Turns per-song volume leveling on or off (from the next song)."""
+        self.config.normalize_volume = bool(enabled)
+        try:
+            self._player.replaygain = "track" if enabled else "no"
+        except Exception:  # noqa: BLE001
+            logging.exception("Could not change volume leveling")
+            raise errors.ServiceError("Could not change volume leveling")
+        self._apply_leveling(self.track)
 
     def initialize(self) -> None:
         logging.debug("Initializing player")
@@ -177,6 +253,7 @@ class Player:
             except Exception as e:
                 logging.debug(f"[Player] Failed to apply HTTP headers to MPV: {e}")
                 
+        self._apply_leveling(self.track)
         self._player.pause = False
         self._player.play(arg)
         self._log_playback_timing("mpv_play_submitted", trace)
@@ -654,27 +731,43 @@ class Player:
         stream_name = None
         title = None
         artist = None
-        for i in metadata:
+        for i in metadata or {}:
+            if not isinstance(metadata[i], str):
+                continue
             if i in stream_names:
                 stream_name = html.unescape(metadata[i])
             if "title" in i:
-                title = html.unescape(metadata[i])
+                title = clean_stream_title(html.unescape(metadata[i]))
             if "artist" in i:
                 artist = html.unescape(metadata[i])
         chunks: List[str] = []
         chunks.append(artist) if artist else ...
         chunks.append(title) if title else ...
-        chunks.append(stream_name) if stream_name else ...
+        if stream_name and not any(
+            chunk.strip().lower() == stream_name.strip().lower() for chunk in chunks
+        ):
+            chunks.append(stream_name)
         return " - ".join(chunks)
 
     def on_end_file(self, event: Any) -> None:
         if isinstance(event, dict):
-            event_data = event.get("event") or {}
+            payload = event
         elif hasattr(event, "as_dict"):
-            event_data = event.as_dict().get("event") or {}
+            payload = event.as_dict()
         else:
-            event_data = getattr(event, "event", {}) or {}
+            payload = {"event": getattr(event, "event", {})}
+        # Older bindings nest event data; current python-mpv returns a flat
+        # mapping with byte-string event names and reasons.
+        nested = payload.get("event")
+        event_data = nested if isinstance(nested, dict) else payload
         reason = event_data.get("reason")
+        if isinstance(reason, bytes):
+            reason = reason.decode("utf-8", errors="replace")
+        if isinstance(reason, str):
+            reason = {
+                "eof": mpv.MpvEventEndFile.EOF,
+                "error": mpv.MpvEventEndFile.ERROR,
+            }.get(reason)
         if reason not in (mpv.MpvEventEndFile.EOF, mpv.MpvEventEndFile.ERROR):
             logging.info(
                 "[PlaybackTiming] end_file_ignored "
@@ -729,8 +822,8 @@ class Player:
             try:
                 new_name = self._parse_metadata(metadata)
                 if not new_name:
-                    new_name = html.unescape(self._player.media_title)
+                    new_name = html.unescape(self._player.media_title or "")
             except TypeError:
-                new_name = html.unescape(self._player.media_title)
+                new_name = html.unescape(self._player.media_title or "")
             if self.track.name != new_name and new_name:
                 self.track.name = new_name
