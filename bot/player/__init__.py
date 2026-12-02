@@ -25,23 +25,41 @@ PREFETCH_DELAY_SECONDS = 0.05
 _ATTRIBUTE_RE = re.compile(r'([A-Za-z_][\w-]*)="([^"]*)"')
 
 
+# Keys stations use for their own bookkeeping (ad breaks, spot ids); seeing
+# even one of them means the text is a tag string, not a song title.
+_TAG_STRING_KEYS = {
+    "adcontext", "song_spot", "mediabaseid", "spotinstanceid", "itunestrackid",
+    "amgtrackid", "amgartistid", "taid", "tpid", "cartcutid", "unsid",
+}
+
+
 def clean_stream_title(text: str) -> str:
     """Tidies a radio stream's 'now playing' text.
 
     Some stations (iHeart, for one) send it as a string of attributes, like
-    'Slogan - text="Song" song_spot="M" MediaBaseId="0" ...'. When it looks
-    like that, only the artist/title (or text) values are kept.
+    'Slogan - text="Song" song_spot="M" MediaBaseId="0" ...', or, during ad
+    breaks, only 'adContext="<long code>"'. When it looks like that, only the
+    artist/title (or text) values are kept, and nothing at all when there are
+    none, so the status shows the station name instead of the codes.
     """
     pairs = _ATTRIBUTE_RE.findall(text or "")
-    if len(pairs) < 3:
+    if not pairs:
         return text
     attributes: Dict[str, str] = {}
     for key, value in pairs:
         attributes.setdefault(key.lower(), value.strip())
+    looks_like_tags = len(pairs) >= 3 or any(key in _TAG_STRING_KEYS for key in attributes)
+    if not looks_like_tags:
+        return text
     artist = attributes.get("artist", "")
     title = attributes.get("title") or attributes.get("text") or ""
     parts = [part for part in (artist, title) if part]
-    return " - ".join(parts) if parts else text
+    if parts:
+        return " - ".join(parts)
+    leftover = _ATTRIBUTE_RE.sub("", text).strip(" \t-:|,;")
+    # Only codes (an ad break, a bare spot id): show nothing rather than codes.
+    # With ordinary words in front of them, keep the words.
+    return leftover
 
 
 class Player:
