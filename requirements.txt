@@ -5,4 +5,5 @@ portalocker
 pydantic
 pyshorteners
 requests
+yt-dlp
 httpx[http2]
