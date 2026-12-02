@@ -128,6 +128,16 @@ class StreamTitleTest(TestCase):
     def test_iheart_attribute_string_is_cleaned(self):
         self.assertEqual(clean_stream_title(IHEART_SPOT), "KISS 102.7")
 
+    def test_music_spot_keeps_the_artist_in_front(self):
+        text = ('Dean Martin - text="Rudolph The Red-Nosed Reindeer" song_spot="M" MediaBaseId="1191379" '
+                'itunesTrackId="0" amgTrackId="-1" amgArtistId="0" TAID="6555" length="00:02:14" unsID="-1"')
+        self.assertEqual(clean_stream_title(text), "Dean Martin - Rudolph The Red-Nosed Reindeer")
+        self.assertEqual(clean_stream_title('text="Joy To The World" song_spot="M" MediaBaseId="1" TAID="2"'), "Joy To The World")
+
+    def test_spot_block_shows_nothing_during_ads(self):
+        text = ' - text="Spot Block" amgTrackId="9876543" length="00:00:00.000" show=""'
+        self.assertEqual(clean_stream_title(text), "")
+
     def test_artist_and_title_attributes(self):
         text = 'title="Dream On" artist="Aerosmith" song_spot="M" MediaBaseId="12"'
         self.assertEqual(clean_stream_title(text), "Aerosmith - Dream On")
