@@ -215,9 +215,73 @@ class GetemStreamResolver(HtmlMediaResolver):
         )
 
 
+class IHeartStreamResolver(StreamResolver):
+    """iHeart live radio pages (https://www.iheart.com/live/<name>-<id>/).
+
+    The page itself is built by JavaScript, so there is nothing to find in it.
+    iHeart's public station lookup lists the station's real audio streams.
+    """
+
+    HOSTNAMES = {"iheart.com", "www.iheart.com"}
+    PATH = re.compile(r"^/live/(?:[^/]*-)?(\d+)/?$")
+    API = "https://api.iheart.com/api/v2/content/liveStations/{station_id}"
+    # Plain audio streams first; HLS only if there is nothing else.
+    STREAM_KEYS = (
+        "secure_shoutcast_stream",
+        "shoutcast_stream",
+        "secure_hls_stream",
+        "hls_stream",
+    )
+
+    def __init__(self, session: Optional[requests.Session] = None) -> None:
+        self._session = session or requests.Session()
+
+    def _station_id(self, url: str) -> Optional[str]:
+        parsed = urlparse(url)
+        if (parsed.hostname or "").lower() not in self.HOSTNAMES:
+            return None
+        match = self.PATH.match(parsed.path)
+        return match.group(1) if match else None
+
+    def supports(self, url: str) -> bool:
+        return self._station_id(url) is not None
+
+    def resolve(self, url: str) -> StreamResolution:
+        station_id = self._station_id(url)
+        if not station_id:
+            raise errors.ServiceError("Not an iHeart live station link")
+        try:
+            response = self._session.get(
+                self.API.format(station_id=station_id),
+                headers={"User-Agent": DEFAULT_USER_AGENT},
+                timeout=(5, 15),
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise errors.ServiceError(f"Failed to look up the iHeart station: {exc}") from exc
+        hits = data.get("hits") if isinstance(data, dict) else None
+        station = hits[0] if hits and isinstance(hits[0], dict) else None
+        streams = (station or {}).get("streams") or {}
+        for key in self.STREAM_KEYS:
+            stream_url = streams.get(key)
+            if isinstance(stream_url, str) and stream_url.startswith(("http://", "https://")):
+                name = " - ".join(
+                    part
+                    for part in (station.get("name"), station.get("description"))
+                    if isinstance(part, str) and part.strip()
+                )
+                return StreamResolution(
+                    url=stream_url,
+                    name=name or f"iHeart {station_id}",
+                    format="m3u8" if "hls" in key else "",
+                )
+        raise errors.ServiceError("This iHeart station has no playable stream")
+
+
 class StreamResolverRegistry:
     def __init__(self, resolvers: Optional[List[StreamResolver]] = None) -> None:
-        self._resolvers = resolvers or [GetemStreamResolver()]
+        self._resolvers = resolvers or [GetemStreamResolver(), IHeartStreamResolver()]
 
     def resolve(self, url: str) -> Optional[StreamResolution]:
         for resolver in self._resolvers:
