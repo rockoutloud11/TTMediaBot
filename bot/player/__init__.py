@@ -37,7 +37,7 @@ def clean_stream_title(text: str) -> str:
     """Tidies a radio stream's 'now playing' text.
 
     Some stations (iHeart, for one) send it as a string of attributes, like
-    'Slogan - text="Song" song_spot="M" MediaBaseId="0" ...', or, during ad
+    'Artist - text="Song" song_spot="M" MediaBaseId="0" ...', or, during ad
     breaks, only 'adContext="<long code>"'. When it looks like that, only the
     artist/title (or text) values are kept, and nothing at all when there are
     none, so the status shows the station name instead of the codes.
@@ -53,6 +53,14 @@ def clean_stream_title(text: str) -> str:
         return text
     artist = attributes.get("artist", "")
     title = attributes.get("title") or attributes.get("text") or ""
+    if not artist and attributes.get("song_spot", "").upper() == "M":
+        # A music spot: iHeart puts the artist in front of the attributes
+        # ('Dean Martin - text="Song" song_spot="M" ...'). For station ids and
+        # ads the words in front are a slogan, which is not wanted.
+        first = _ATTRIBUTE_RE.search(text)
+        artist = text[: first.start()].strip(" \t-\u2013:|") if first else ""
+    if title.strip().lower() == "spot block":  # iHeart's label for an ad break
+        title = ""
     parts = [part for part in (artist, title) if part]
     if parts:
         return " - ".join(parts)
