@@ -1,6 +1,7 @@
 from __future__ import annotations
 import html
 import logging
+import re
 import time
 import threading
 from typing import Any, Dict, Callable, List, Optional, TYPE_CHECKING
@@ -20,6 +21,27 @@ if TYPE_CHECKING:
 
 
 PREFETCH_DELAY_SECONDS = 0.05
+
+_ATTRIBUTE_RE = re.compile(r'([A-Za-z_][\w-]*)="([^"]*)"')
+
+
+def clean_stream_title(text: str) -> str:
+    """Tidies a radio stream's 'now playing' text.
+
+    Some stations (iHeart, for one) send it as a string of attributes, like
+    'Slogan - text="Song" song_spot="M" MediaBaseId="0" ...'. When it looks
+    like that, only the artist/title (or text) values are kept.
+    """
+    pairs = _ATTRIBUTE_RE.findall(text or "")
+    if len(pairs) < 3:
+        return text
+    attributes: Dict[str, str] = {}
+    for key, value in pairs:
+        attributes.setdefault(key.lower(), value.strip())
+    artist = attributes.get("artist", "")
+    title = attributes.get("title") or attributes.get("text") or ""
+    parts = [part for part in (artist, title) if part]
+    return " - ".join(parts) if parts else text
 
 
 class Player:
@@ -715,13 +737,16 @@ class Player:
             if i in stream_names:
                 stream_name = html.unescape(metadata[i])
             if "title" in i:
-                title = html.unescape(metadata[i])
+                title = clean_stream_title(html.unescape(metadata[i]))
             if "artist" in i:
                 artist = html.unescape(metadata[i])
         chunks: List[str] = []
         chunks.append(artist) if artist else ...
         chunks.append(title) if title else ...
-        chunks.append(stream_name) if stream_name else ...
+        if stream_name and not any(
+            chunk.strip().lower() == stream_name.strip().lower() for chunk in chunks
+        ):
+            chunks.append(stream_name)
         return " - ".join(chunks)
 
     def on_end_file(self, event: Any) -> None:
