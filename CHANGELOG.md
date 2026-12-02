@@ -4,6 +4,69 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 ---
 
+## 📻 December 2, 2026 — radio-browser.info Links and Cleaner Radio Status
+
+- **Any web page can now be played with `u` and `qa`, not just the sites listed above.** If a link is a page rather than audio, the bot opens it and looks for the sound inside: audio and video tags, social-sharing tags, playlist (`.pls`, `.m3u`, `.m3u8`) and stream links, stream addresses in the page's scripts, and embedded players. It tests the best candidates and plays the first that works, and names the track after the page title. Direct audio links and live streams are left exactly as before. Pages that build everything with JavaScript and show no audio in their source may still fail; the bot then says "No playable audio found in that page".
+- **`u` and `qa` now play radio-browser.info station links** such as `https://www.radio-browser.info/history/<station id>`. The page is built by JavaScript, so the bot now asks radio-browser's public lookup (the same one the site uses) for the station's real stream address and plays that.
+- **Radio status text is cleaned up.** Some stations (iHeart for one) send the "now playing" tag as a string of codes such as `text="KISS 102.7" song_spot="T" MediaBaseId="0" ...`. The bot now shows just the artist and title, or the text, and no longer repeats the station name twice.
+
+---
+
+## 📻 December 2, 2026 — iHeart Live Station Links
+
+- **`u` and `qa` now play iHeart live station links** such as `https://www.iheart.com/live/2045/`. The page itself is built by JavaScript, so the bot could not find audio in it. It now asks iHeart's public station lookup for the station's real stream (plain audio stream first, HLS as a fallback) and plays that. Podcast and artist pages are not supported.
+
+---
+
+## 🔊 November 28, 2026 — Volume Leveling
+
+- **Every song is brought to the same level.** YouTube stores how much louder than its reference level each song is (`loudnessDb`). The YouTube bridge now passes that number on (`loudness_db` in `/resolve` and search results) and the player turns each song down by that much (mpv `replaygain-fallback`, set before each song). The level is fixed for the whole song: nothing moves inside it. Songs already quieter than the reference are left alone.
+- **New command `vn`** turns it on or off (`vn on`, `vn off`; no argument switches; `vn status` reports). It applies to everyone from the next song and is saved with `sc` like other settings.
+- New `player` settings: `normalize_volume` (true/false), `normalize_max_cut_db` (default 15) and `normalize_max_boost_db` (default 0: songs are only turned down; raise it to also lift quiet songs, which can clip).
+- The bot logs one line per song (`volume leveling: loudness_db=... gain_db=...`). **Check Volume Leveling.bat** (Windows helper) summarizes them.
+- A first version used a live audio filter (`dynaudnorm`). It also turned down loud passages inside songs, so it was replaced the same day.
+
+---
+
+## 🔔 November 25, 2026 — Signed-Out Warning Reaches Server Admins
+
+- The signed-out warning now also goes to users logged in with a TeamTalk server admin account, matching who can already use admin commands. Before, only usernames on the bot's admin list got it.
+
+---
+
+## 🎶 November 25, 2026 — Spotify and Deezer Links
+
+- **`u`, `qa` and `p` accept Spotify and Deezer links** for tracks, albums and playlists (and Spotify artist pages, short links, and links with a language prefix). The bot reads only the titles and artists from the link, no account or key, then finds each song on YouTube Music.
+- **Albums and playlists queue instantly.** Each song is searched on YouTube just before it plays (up to 100 songs per link).
+- Titles are tidied before searching ("(feat. ...)", "[From ...]" and "- 2022 Remaster" are dropped).
+- New `find_video_id` helper in the YouTube bridge client; `yt` and `ytm` resolve a track that carries a `search_query`.
+
+---
+
+## ➕ November 25, 2026 — Queue Search Results and Links
+
+- **`qa NUMBER`** adds result NUMBER from your last search list (`sr` mode) to the queue instead of playing it right away. The list is kept, so several results can be added one after another. A number only counts as a result number while you have a list and it is in range, so `qa 1999` still searches.
+- **`qa URL`** adds the track(s) behind a link to the queue, like `u` but without interrupting what is playing. A playlist link adds every track.
+- If nothing is playing, the first track starts and the rest are queued.
+
+---
+
+## 🔔 November 25, 2026 — Signed-Out Warning
+
+- **The bot warns its admins when YouTube stops accepting its cookies.** Every 30 minutes the bot asks the YouTube bridge whether youtube.com still treats its cookies as signed in. When the login is lost, every online admin gets a private message (retried at each check until an admin is online), and another when it works again.
+- **New admin command `yl`** checks the YouTube login on demand.
+- **New bridge endpoint `/login-status`** (`bot_id`, optional `force`) returns `cookies`, `logged_in` and `checked_at`, cached per cookie file for 10 minutes. Cookie values are never logged.
+
+---
+
+## 🎧 November 25, 2026 — SABR Streaming and New Home
+
+- **SABR audio streaming in the YouTube bridge.** YouTube stopped sending plain stream links (`No valid URL to decipher` on every song). The bridge now fetches audio over SABR with `googlevideo` 5.0.1 and serves it to mpv from `/sabr/<videoId>`. Range requests (seeking) work, stalled streams end cleanly after 15 seconds, and `YOUTUBE_BRIDGE_SABR=0` turns it off.
+- **Cookie guide updated.** Export cookies from a Firefox private window: Chrome exports (even Incognito) were signed out within about 25 minutes in testing, while Firefox exports kept working for days. Songs failing instantly or stopping at one minute usually means the cookies need replacing.
+- **Repository moved to [rockoutloud11/TTMediaBot](https://github.com/rockoutloud11/TTMediaBot).** The installer, `update.sh` and the auto-updater now fetch from here, and an install that already runs this version but still has JoaoDEVWHADS/TTMediaBot as its Git remote is pointed here on its next update. Installs running João's version are not affected.
+
+---
+
 ## 🔧 Unreleased — Generic Stream Resolver
 
 - Added an extensible page-to-media resolver registry for the `u` command.
@@ -11,6 +74,29 @@ All notable updates to this fork are documented here, in reverse chronological o
 - Stopped sending unrelated non-YouTube URLs through the YouTube.js fallback service.
 - Reset per-track HTTP headers when playback moves back to a plain direct URL.
 - Added regression tests for GETEM HTML/JavaScript extraction, direct URL fallback, and mpv header cleanup.
+
+## 🔧 Unreleased — Docker Runtime Refresh & Player Compatibility
+
+> A huge shoutout and thanks to [**mustafaelcicek**](https://github.com/mustafaelcicek) for contributing this whole update — the python-mpv player compatibility fix ([PR #3](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/3)) and the Docker runtime refresh ([PR #4](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/4)). All credits for this work go to him.
+
+### 🎧 Player Compatibility (python-mpv 1.0.8)
+- **Flat End-File Events:** The player now accepts both the legacy nested `end-file` event mapping and the flat byte-string mapping returned by current python-mpv bindings (e.g. `{'event': b'end-file', 'reason': b'eof'}`). Previously this raised `AttributeError: 'bytes' object has no attribute 'get'`, interrupting automatic track advancement and stream-error handling.
+- **Reason Normalization:** `bytes`/`str` `eof` and `error` reasons are decoded and mapped to the `MpvEventEndFile.EOF`/`ERROR` enums; `stop`/`quit` and unknown reasons are still ignored with a log line.
+- **Missing Metadata Tolerance:** Non-string metadata values and a missing `media_title` no longer break metadata parsing; the current track name is preserved when neither is available.
+- **Regression Coverage:** Added `test_player_event_compat.py` covering flat/nested events, one-shot stream refresh on error (no retry loop), stop events, empty metadata, and a real libmpv EOF advancing to the next track. The test also passes on the legacy Python 3.10 / libmpv 0.32.0 binding.
+
+### 🐳 Docker Runtime Refresh
+- **Trixie Base Image:** The image was rebuilt on `python:3.13-slim-trixie` (Debian Trixie, Python 3.13, Node.js 24) with distribution-supported libmpv/FFmpeg packages, removing the Bullseye repository workaround and the `Check-Valid-Until=false` apt override from the previous build.
+- **Isolated OpenSSL 1.1 Compatibility:** The bundled TeamTalk 5.8.1 SDK still links OpenSSL 1.1; the build now copies only `libssl.so.1.1`/`libcrypto.so.1.1` from a Bullseye stage into `/opt/teamtalk-compat` and exposes it via `LD_LIBRARY_PATH`, leaving Trixie's OpenSSL 3.x untouched (no soname shadowing).
+- **Fresh Dependency Layers on Rebuild:** `CACHEBUST` now sits before dependency installation and rebuild commands (`ttbotdocker.sh`, `update.sh`) pass `--pull`; explicit rebuilds refresh the base image, system packages, the PO-token provider (`bgutil-ytdlp-pot-provider`), YouTube.js bridge, and Python packages. Explicit rebuilds intentionally take longer.
+- **Vendored mpv Binding Replaced After Copy:** The bundled `mpv.py` is overwritten with the installed python-mpv 1.0.8 module after `COPY . .`, so imports, the ctypes surface, and `libmpv2` stay aligned after the MPV `loadfile` argument change.
+- **Node.js 22 → 24:** Node.js updated via NodeSource (`node_24.x`) using the current NodeSource GPG key path (`deb.nodesource.com/gpgkey/nodesource.gpg.key`).
+- **Leaner Runtime:** `libmpv-dev` replaced by runtime-only `libmpv2`; duplicated dependency-installation layers were consolidated.
+
+### 📦 Upgrade Notes
+- **Apply with an explicit rebuild** (option **3** — Rebuild Image / Update Code in `ttbotdocker.sh`, or `update.sh`). Running containers keep the old image until rebuilt.
+- **Dependency Order:** The player compatibility fix (PR #3) ships in the same release window; rebuilding onto python-mpv 1.0.8 without it breaks automatic track advancement.
+- **Rollback:** Rebuild from the commit before merge `277efc7` (Merge PR #4) if the new runtime misbehaves; no data migration is required.
 
 ## 🆕 v2.8.0 — "Unified Music Discovery & Expiry-Aware Playback" *(08/31/2026)*
 
@@ -562,7 +648,7 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 ## 🆕 v1.7.0 — "Queue System" Update *(05/09/2026)*
 
-> A huge shoutout and massive credits to **ericoamico** for his incredible dedication and a full week of hard work in developing this amazing feature! All credits for the new queue system go to him.
+> A huge shoutout and massive credits to [**ericoamico**](https://github.com/ericoamico) for his incredible dedication and a full week of hard work in developing this amazing feature! All credits for the new queue system go to him. ([PR #1](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/1))
 
 - **🗂️ Advanced Queue System:** You can now queue multiple tracks to play sequentially!
 - **➕ Add to Queue:** Use the `qa` command to search for a track and seamlessly add it to your queue.

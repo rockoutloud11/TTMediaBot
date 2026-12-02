@@ -1,12 +1,14 @@
 # TTMediaBot
 
-**Hello! I am João Almeida.** Welcome to my **TTMediaBot** fork, a comprehensive media streaming bot for TeamTalk 5. This repository is focused on delivering constant improvements, stability, and new features, such as exclusive support for YouTube Music.
+A comprehensive media streaming bot for TeamTalk 5, with a focus on stability and YouTube Music support.
 
-> 🔗 **My Repository:** [https://github.com/JoaoDEVWHADS/TTMediaBot](https://github.com/JoaoDEVWHADS/TTMediaBot)
+> 🔗 **Repository:** [https://github.com/rockoutloud11/TTMediaBot](https://github.com/rockoutloud11/TTMediaBot)
+>
+> 🐛 **Problems or ideas?** Open an issue: [https://github.com/rockoutloud11/TTMediaBot/issues](https://github.com/rockoutloud11/TTMediaBot/issues)
 
 ---
 
-> **Note:** This repository is a fork of the [original TTMediaBot](https://github.com/gumerov-amir/TTMediaBot).
+> **Credits:** This project continues [João Almeida's TTMediaBot fork](https://github.com/JoaoDEVWHADS/TTMediaBot), which is itself based on the [original TTMediaBot](https://github.com/gumerov-amir/TTMediaBot) by Amir Gumerov, Vladislav Kopylov, Beqa Gozalishvili and Kirill Belousov. Nearly everything described below is their work; the changes made here are listed under [Latest Updates](#-latest-updates) and in the [changelog](CHANGELOG.md).
 
 A feature-rich media streaming bot for TeamTalk 5, capable of playing music from various services (YouTube, YouTube Music, local files, URLs) with advanced control features.
 
@@ -23,14 +25,73 @@ This fork includes several modifications and optimizations:
   > [!NOTE]
   > On `x86_64` systems, the installation remains untouched and minimal. On `ARM` systems, the installer and Dockerfile conditionally install additional dependencies (such as `libportaudio2`) required by the ARM version of the TeamTalk SDK to run.
 - **Universal Linux Distribution Support:** The installer (`ttbotdocker.sh` / `install_git_clone.sh`) now dynamically supports automatically setting up Docker, `ffmpeg`, and dependencies on any major distribution (Ubuntu, Debian, CentOS, RHEL, Fedora, Rocky Linux, AlmaLinux, Raspbian, Arch, etc.) using the official universal installer and dynamic package manager fallbacks for `jq`.
-- **Docker Containerization:** The bot runs in Docker containers based on Debian 11 and Python 3.10, ensuring compatibility with legacy dependencies while maintaining stability
-- **Proven Stability:** Since I first encountered this bot in 2021, the adaptations made to work around YouTube's restrictions, combined with the optimizations from 2021/2022, have proven to be excellent and reliable
+- **Docker Containerization:** The image uses Debian Trixie, Python 3.13, Node.js 24, and current stable-distribution playback packages. The bundled TeamTalk 5.8.1 SDK retains isolated OpenSSL 1.1 compatibility libraries.
+- **Proven Stability:** The adaptations made since 2021 to work around YouTube's restrictions, combined with the optimizations from 2021/2022, have proven reliable over years of use
 
 ## 🆕 Latest Updates
 
 To view the complete history of updates, including all new features, bug fixes, and optimizations, please check the changelog.
 
 > 📋 **[See full changelog →](CHANGELOG.md)**
+
+## 🎧 SABR Streaming (November 2026)
+
+In late November 2026 YouTube stopped including plain stream links for songs. The bridge found each song, then failed instantly with `No valid URL to decipher`, so the bot skipped every track.
+
+The YouTube bridge now streams audio over **SABR**, the protocol YouTube's own web player uses, with LuanRT's [`googlevideo`](https://github.com/LuanRT/googlevideo) package:
+
+- `/resolve` returns a link to the bridge itself (`/sabr/<videoId>`), and the bridge downloads the audio over SABR and serves it to mpv like a normal file. Seeking works.
+- A typical song arrives in full in about 1 to 2 seconds.
+- If YouTube stops sending partway (for example, when the cookies have stopped working), the bridge ends the stream cleanly after 15 seconds so the bot moves on instead of hanging.
+- Set `YOUTUBE_BRIDGE_SABR=0` on the YouTube service to go back to direct links only.
+
+SABR does not replace cookies: if the account is no longer signed in, YouTube only serves about the first minute of each song. See [How to Obtain Cookies](#how-to-obtain-cookies).
+
+## 🔔 Signed-Out Warning
+
+When YouTube stops accepting a bot's cookies, it quietly treats the bot as signed out: songs fail instantly or stop after about a minute, and nothing says why. The bot now checks its YouTube login every 30 minutes (one request to youtube.com) and sends a private message to every online admin (anyone on the bot's admin list, or logged in with a TeamTalk server admin account) when the login is lost, and again when it works again. If no admin is online, it tries again at the next check.
+
+Admins can check at any time with the **yl** command.
+
+## 🎶 Spotify and Deezer Links
+
+Paste a Spotify or Deezer link after **u** (play) or **qa** (queue), or after **p**, and the bot plays those songs from YouTube Music. Spotify and Deezer never supply the audio: the bot only reads the song titles and artists from the link (no account or key needed), then searches YouTube Music for each one just before it plays. Because of that, a song is occasionally matched to a different version (a live cut or a cover), and a song with no YouTube match is skipped.
+
+- **Tracks, albums and playlists** work on both sites. Spotify artist links add the artist's popular songs.
+- **Short links** (`spotify.link`, `link.deezer.com`) work too.
+- At most the first 100 songs of an album or playlist are added (Spotify's public pages give about 50 for big playlists). Private playlists cannot be read.
+- Albums and playlists queue instantly; each song is looked up as its turn comes.
+
+## 🔀 Switching from JoaoDEVWHADS/TTMediaBot
+
+Installs of João's version keep updating from his repository; nothing here changes them. To move an existing install over to this version, run this from its `TTMediaBot` folder:
+
+```bash
+git remote set-url origin https://github.com/rockoutloud11/TTMediaBot.git
+sudo ./update.sh
+```
+
+After that first update, `update.sh` and the auto-updater keep fetching from this repository. Bot configurations and cookies are kept.
+
+## 🐳 Docker Runtime Refresh & Player Compatibility
+
+> **Credits:** Both pieces of this update — the player compatibility fix and the Docker runtime refresh — were contributed by [mustafaelcicek](https://github.com/mustafaelcicek) in [PR #3](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/3) and [PR #4](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/4). All credits for this work go to him.
+
+The bot image was rebuilt on a modern stack, and the player is now compatible with current python-mpv / libmpv bindings.
+
+### What changed
+- **Base image:** Debian Trixie with Python 3.13 and Node.js 24 (was Bullseye / Python 3.10 / Node 22), using distribution-supported `libmpv2` and FFmpeg packages.
+- **TeamTalk SDK compatibility:** the bundled TeamTalk 5.8.1 SDK still needs OpenSSL 1.1. The image copies only `libssl.so.1.1` / `libcrypto.so.1.1` from a Bullseye stage into `/opt/teamtalk-compat` (exposed via `LD_LIBRARY_PATH`), isolated from Trixie's OpenSSL 3.x.
+- **Dependency refresh on rebuild:** `CACHEBUST` now runs before dependency installation and rebuild commands use `--pull`, so option **3** (Rebuild Image / Update Code) and `update.sh` refresh the base image, system packages, the PO-token provider, the YouTube.js bridge, and Python packages — rebuilds are intentionally slower.
+- **mpv binding:** the vendored `mpv.py` is replaced with the installed python-mpv 1.0.8 module after the source copy, aligning with the newer libmpv `loadfile` API.
+- **Player fix:** `end-file` events are parsed in both the legacy nested format and the new flat byte-string format (`{'event': b'end-file', 'reason': b'eof'}`), restoring automatic track advancement and one-shot YouTube stream error recovery. Missing track metadata no longer crashes the player.
+
+### Applying the update
+- Rebuild the image via **option 3** in `ttbotdocker.sh` or run `./update.sh`. Running bots keep the old image until containers are recreated.
+- The player compatibility fix and the new runtime are meant to ship together; rebuilding onto python-mpv 1.0.8 without the player fix breaks automatic track advancement.
+
+### Rollback
+- Rebuild from the commit before the Docker runtime merge (`277efc7`) if the new runtime misbehaves. No data migration is required.
 
 ## 🏗️ YouTube Backend Migration and Shared-Service Architecture
 
@@ -128,7 +189,7 @@ This fork includes an advanced link-based downloading system that allows users t
 
 1.  **Download and run the installer:**
     ```bash
-    wget https://raw.githubusercontent.com/JoaoDEVWHADS/TTMediaBot/master/install_git_clone.sh
+    wget https://raw.githubusercontent.com/rockoutloud11/TTMediaBot/master/install_git_clone.sh
     sudo chmod +x install_git_clone.sh
     sudo ./install_git_clone.sh
     ```
@@ -165,11 +226,12 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | :--- | :--- | :--- |
 | **h** | | Shows command help. |
 | **p** | `[query]` | Plays tracks found for query. If no query, pauses/resumes. |
-| **u** | `[url]` | Plays a stream/file from a direct URL. |
+| **u** | `[url]` | Plays a stream/file from a direct URL. Spotify and Deezer track, album and playlist links work too (the songs are found on YouTube Music), and so do iHeart live station links (`iheart.com/live/...`) and radio-browser.info station links. Any other web page works too: the bot looks inside it for the audio (players, playlist and stream links) and plays what it finds. |
 | **s** | | Stops playback. |
 | **n** | `[number/?]` | Plays the next track, jumps to a positive or negative track index, or reports the current position with `?`. |
 | **b** | | Plays the previous track. |
 | **v** | `[0-100]` | Sets volume. No arg shows current volume. |
+| **vn** | `[on/off/status]` | Volume leveling: brings every song to the same level using the loudness number YouTube stores for each song, so you do not keep changing the volume. Nothing changes inside a song. On by default. No argument switches it; `status` only reports. It applies to everyone from the next song, and is remembered after a restart only if an admin saves settings (`sc`). |
 | **sb** | `[seconds]` | Seeks backward. Default step if no arg. |
 | **sf** | `[seconds]` | Seeks forward. Default step if no arg. |
 | **c** | `[number/?]` | Selects a positive or negative track index; without an argument or with `?`, reports the current position. |
@@ -190,15 +252,17 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | **adsc** | | Toggles local download mode: saves files locally to the VPS instead of uploading. |
 | **r** | `[number]` | Plays from Recents. `r` lists recents. |
 | **jc** | | Makes the bot join your current channel. |
-| **qa** | `[query]` | Adds a track to the queue. |
+| **qa** | `[query / number / url]` | Adds to the queue: the top result for a search, result NUMBER from your last `sr` search list (the list is kept, so you can add several), or the track(s) at a URL (a playlist link adds every track; Spotify and Deezer links work too). Starts playing if nothing is. |
 | **ql** | | Lists all tracks currently in the queue. |
 | **qr** | `[number]` | Removes a specific track from the queue. |
 | **qc** | | Clears the entire queue. |
 | **qs** | | Skips current track and plays the next one from the queue. |
 | **sr** | `[on/off]` | Toggles Search Results Mode. When active, `p QUERY` shows a numbered list instead of playing immediately. Save with `sc`. |
-| **sl** | `[number]` | Selects and plays result NUMBER from the last `sr` search list. |
+| **sl** | `[number]` | Selects and plays result NUMBER from the last `sr` search list right away. Use `qa NUMBER` to queue it instead. |
 | **slc** | `[number]` | Sets how many results are shown in `sr` mode. The volatile count defaults to 1 after every restart; no argument shows the current count. |
 | **a** | | Shows about info. |
+
+> **Credits:** The queue system commands (**qa**, **ql**, **qr**, **qc**, **qs**) were contributed by [ericoamico](https://github.com/ericoamico) in [PR #1](https://github.com/JoaoDEVWHADS/TTMediaBot/pull/1) (v1.7.0). All credits for the queue system go to him.
 
 ### Admin Commands
 *Requires admin privileges defined in `config.json`.*
@@ -222,6 +286,7 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | **rs** | | Restarts the bot. |
 | **q** | | Quits the bot. |
 | **gcid** | | Gets the current channel ID. |
+| **yl** | | Checks whether YouTube still accepts the bot's login (cookies). |
 
 ---
 
@@ -323,7 +388,7 @@ Comprehensive bot management submenu with 13 options:
 
 #### 3. Rebuild Image / Update Code
 Updates the bot code and rebuilds the Docker image:
-- Rebuilds Docker image with `CACHEBUST` to ensure fresh code
+- Pulls the current base image and uses `CACHEBUST` before dependency installation to refresh system packages, the token provider, YouTube.js, and Python packages. Explicit rebuilds take longer because dependency layers are refreshed.
 - Recreates containers with new image
 - Restarts only previously running bots
 
@@ -393,7 +458,7 @@ If you already have bots installed and just want to update the code without usin
 **How to use:**
 1. Download the script to your `TTMediaBot` folder:
    ```bash
-   wget https://raw.githubusercontent.com/JoaoDEVWHADS/TTMediaBot/master/update.sh
+   wget https://raw.githubusercontent.com/rockoutloud11/TTMediaBot/master/update.sh
    chmod +x update.sh
    ```
 2. Run it:
@@ -431,23 +496,21 @@ YouTube and YouTube Music have implemented restrictions that require authenticat
 
 ### How to Obtain Cookies
 
-1. **Login to your Google account** in your browser (Chrome, Edge, or Firefox)
+Use a **Firefox private window**. Cookies exported from Chrome (even from an Incognito window) can stop working within about half an hour, while cookies exported this way have kept working for days.
 
-2. **Install the Get cookies.txt extension:**
-   - Chrome/Edge: [Get cookies.txt LOCALLY](https://chrome.google.com/webstore/detail/get-cookiestxt/bgaddhkoddajcdgocldbbfleckgcbcid)
-   - Firefox: [cookies.txt](https://addons.mozilla.org/en-US/firefox/addon/cookies-txt/)
+1. **Install the [cookies.txt](https://addons.mozilla.org/en-US/firefox/addon/cookies-txt/) add-on** in Firefox.
 
-3. **Navigate to YouTube:** Go to `youtube.com`
+2. **Allow it in private windows:** open Add-ons and Themes (`Ctrl+Shift+A`), select **cookies.txt**, and set **Run in Private Windows** to **Allow**.
 
-4. **Export cookies:**
-   - Click on the **Extensions menu** in your browser
-   - Click on the **Get cookies.txt LOCALLY** extension icon
-   - Click **"Export All Cookies"**
-   - Click the **Download button**
-   - Your browser may ask where to save the file - choose a location you can access
-   - If not prompted, the file will be in your **Downloads** folder
+3. **Open a private window** (`Ctrl+Shift+P`), go to `youtube.com`, and sign in with the account the bot should use.
 
-5. **Place the file** in an accessible location on your server (e.g., `/root/cookies.txt`)
+4. **Export cookies:** use the cookies.txt add-on to export the cookies for the current site. The file is saved to your **Downloads** folder.
+
+5. **Close the private window without signing out**, and don't use that login anywhere else. Signing out, or using the same session in a normal browser, invalidates the exported cookies.
+
+6. **Place the file** in an accessible location on your server (e.g., `/root/cookies.txt`)
+
+> **If songs fail instantly or stop after about one minute,** the cookies have most likely stopped working. YouTube then treats the bot as signed out and only serves the first minute of each song, while every request still appears to succeed. Export a fresh set as described above.
 
 ### Getting the Cookies File Path
 
@@ -585,6 +648,10 @@ TTMediaBot supports multiple languages. Change language using the `cl` admin com
 3. **Verify audio device configuration:**
    - Check `sound_devices` section in `config.json`
 
+4. **Track never advances / player stuck on one song:**
+   - Fixed by the python-mpv 1.0.8 compatibility update (flat `end-file` events)
+   - Rebuild the image with option **3** in `ttbotdocker.sh` or run `./update.sh`
+
 ### Container Won't Start
 
 **Symptoms:** Docker container exits immediately
@@ -654,7 +721,7 @@ cp -r bots bots_backup_$(date +%Y%m%d)
 **A:** Resource use depends on active playback, downloads, FFmpeg transcoding, and TeamTalk traffic. Bot containers share the same Docker image layers and one `ttmediabot-youtube` backend, so Node.js and image dependencies are not duplicated per bot. Each bot adds its Python/TeamTalk process, runtime memory, configuration, cache, logs, and downloaded files. Use `docker stats` for measurements on your host.
 
 ### Q: What happens if I update the repository code?
-**A:** Bot configurations in `bots/` are preserved. Use option `3` in `ttbotdocker.sh` for a manual rebuild or run `update.sh`; the supported workflow backs up bot data, synchronizes the repository, rebuilds the image, recreates and health-checks the shared YouTube service, then recreates bot containers while preserving their previous running/stopped state.
+**A:** Bot configurations in `bots/` are preserved. Use option `3` in `ttbotdocker.sh` for a manual rebuild or run `update.sh`; the supported workflow backs up bot data, synchronizes the repository, rebuilds the image, recreates and health-checks the shared YouTube service, then recreates bot containers while preserving their previous running/stopped state. Explicit rebuilds are intentionally slower because the base image is pulled and dependency layers (system packages, PO-token provider, YouTube.js, Python packages) are refreshed.
 
 ---
 
