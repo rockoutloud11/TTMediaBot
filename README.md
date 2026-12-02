@@ -226,7 +226,7 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | :--- | :--- | :--- |
 | **h** | | Shows command help. |
 | **p** | `[query]` | Plays tracks found for query. If no query, pauses/resumes. |
-| **u** | `[url]` | Plays a stream/file from a direct URL. Spotify and Deezer track, album and playlist links work too (the songs are found on YouTube Music), and so do iHeart live station links (`iheart.com/live/...`). |
+| **u** | `[url]` | Plays a stream/file from a direct URL. Spotify and Deezer track, album and playlist links work too (the songs are found on YouTube Music), and so do iHeart live station links (`iheart.com/live/...`) and radio-browser.info station links. Any other web page works too: the bot looks inside it for the audio (players, playlist and stream links) and plays what it finds. |
 | **s** | | Stops playback. |
 | **n** | `[number/?]` | Plays the next track, jumps to a positive or negative track index, or reports the current position with `?`. |
 | **b** | | Plays the previous track. |
