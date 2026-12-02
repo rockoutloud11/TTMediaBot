@@ -8,7 +8,7 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 - **Any web page can now be played with `u` and `qa`, not just the sites listed above.** If a link is a page rather than audio, the bot opens it and looks for the sound inside: audio and video tags, social-sharing tags, playlist (`.pls`, `.m3u`, `.m3u8`) and stream links, stream addresses in the page's scripts, and embedded players. It tests the best candidates and plays the first that works, and names the track after the page title. Direct audio links and live streams are left exactly as before. Pages that build everything with JavaScript and show no audio in their source may still fail; the bot then says "No playable audio found in that page".
 - **`u` and `qa` now play radio-browser.info station links** such as `https://www.radio-browser.info/history/<station id>`. The page is built by JavaScript, so the bot now asks radio-browser's public lookup (the same one the site uses) for the station's real stream address and plays that.
-- **Radio status text is cleaned up.** Some stations (iHeart for one) send the "now playing" tag as a string of codes such as `text="KISS 102.7" song_spot="T" MediaBaseId="0" ...`. The bot now shows just the artist and title, or the text, and no longer repeats the station name twice.
+- **Radio status text is cleaned up.** Some stations (iHeart for one) send the "now playing" tag as a string of codes such as `text="KISS 102.7" song_spot="T" MediaBaseId="0" ...`. The bot now shows just the artist and title, or the text, and no longer repeats the station name twice. During ad breaks, when a station sends only a long code (`adContext="..."`), the status shows the station name instead.
 
 ---
 

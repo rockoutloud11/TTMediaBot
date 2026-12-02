@@ -140,9 +140,16 @@ class StreamTitleTest(TestCase):
         for text in ("Aerosmith - Dream On", 'He said "hi" to "you"', "", 'a="1" b="2"'):
             self.assertEqual(clean_stream_title(text), text)
 
-    def test_without_text_or_title_nothing_is_lost(self):
-        text = 'song_spot="T" MediaBaseId="0" length="00:00:00"'
-        self.assertEqual(clean_stream_title(text), text)
+    def test_codes_without_a_title_show_nothing(self):
+        self.assertEqual(clean_stream_title('song_spot="T" MediaBaseId="0" length="00:00:00"'), "")
+
+    def test_ad_break_code_shows_nothing(self):
+        text = 'adContext="aHR0cHM6Ly9uMGZhLWUyLnJldm1hLmlocmhscy5jb20vYWQ/dG9rZW49YWJj"'
+        self.assertEqual(clean_stream_title(text), "")
+        self.assertEqual(clean_stream_title('Central PA\'s 80\'s to Now - ' + text), "Central PA's 80's to Now")
+
+    def test_words_before_codes_are_kept(self):
+        self.assertEqual(clean_stream_title('Now on air - song_spot="T" MediaBaseId="0"'), "Now on air")
 
     def test_status_text_from_metadata(self):
         player = object.__new__(Player)
@@ -151,3 +158,5 @@ class StreamTitleTest(TestCase):
         song = {"icy-name": "Kiss 102.7", "icy-title": "Aerosmith - Dream On"}
         self.assertEqual(player._parse_metadata(song), "Aerosmith - Dream On - Kiss 102.7")
         self.assertEqual(player._parse_metadata({"icy-name": "Kiss 102.7"}), "Kiss 102.7")
+        ad = {"icy-name": "Kiss 102.7", "icy-title": 'adContext="aHR0cHM6Ly9uMGZhLWUyLnJldm1h"'}
+        self.assertEqual(player._parse_metadata(ad), "Kiss 102.7")
