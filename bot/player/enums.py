@@ -13,6 +13,7 @@ class Mode(Enum):
     TrackList = "tl"
     RepeatTrackList = "rtl"
     Random = "rnd"
+    RandomRepeat = "rrnd"
 
 
 class TrackType(Enum):
@@ -21,3 +22,7 @@ class TrackType(Enum):
     Local = 2
     Direct = 3
     Dynamic = 4
+
+
+# Modes that play the queue in a shuffled order.
+RANDOM_MODES = (Mode.Random, Mode.RandomRepeat)

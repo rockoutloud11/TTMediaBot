@@ -10,7 +10,7 @@ import random
 import mpv
 
 from bot import errors
-from bot.player.enums import Mode, State, TrackType
+from bot.player.enums import RANDOM_MODES, Mode, State, TrackType
 from bot.player.track import Track
 from bot.player.queue_manager import QueueManager
 from bot.sound_devices import SoundDevice, SoundDeviceType
@@ -214,7 +214,7 @@ class Player:
                 self.is_playlist = is_playlist
             else:
                 self.is_playlist = len(tracks) > 1
-            if not start_track_index and self.mode == Mode.Random:
+            if not start_track_index and self.mode in RANDOM_MODES:
                 self.shuffle(True)
                 self.track_index = self._index_list[0]
                 self.track = self.track_list[self.track_index]
@@ -390,7 +390,7 @@ class Player:
             return None
 
     def _sync_index_list(self) -> None:
-        if self.mode == Mode.Random:
+        if self.mode in RANDOM_MODES:
             if not hasattr(self, "_index_list") or not self._index_list:
                 self.shuffle(True, preserve_current=True)
             elif len(self._index_list) < len(self.track_list):
@@ -424,7 +424,7 @@ class Player:
                 return
 
             next_index = -1
-            if self.mode == Mode.Random:
+            if self.mode in RANDOM_MODES:
                 self._sync_index_list()
                 try:
                     current_pos = self._index_list.index(self.track_index)
@@ -557,21 +557,21 @@ class Player:
 
         track_index = self.track_index
         if len(self.track_list) > 0:
-            if self.mode == Mode.Random:
+            if self.mode in RANDOM_MODES:
                 self._sync_index_list()
                 try:
                     current_position = self._index_list.index(self.track_index)
                     if current_position + 1 < len(self._index_list):
                         track_index = self._index_list[current_position + 1]
                     else:
-                        if self.is_playlist and self.mode != Mode.RepeatTrackList:
+                        if self.is_playlist and self.mode != Mode.RandomRepeat:
                             raise errors.NoNextTrackError()
-                        self.shuffle(True)
+                        self._reshuffle_avoiding_repeat()
                         track_index = self._index_list[0] if self._index_list else 0
                 except (IndexError, ValueError, AttributeError):
-                    if self.is_playlist and self.mode != Mode.RepeatTrackList:
+                    if self.is_playlist and self.mode != Mode.RandomRepeat:
                         raise errors.NoNextTrackError()
-                    self.shuffle(True)
+                    self._reshuffle_avoiding_repeat()
                     track_index = self._index_list[0] if self._index_list else 0
             else:
                 track_index += 1
@@ -598,13 +598,22 @@ class Player:
                 self._set_next_playback_context(started_at)
                 self.play_by_index(0)
                 self._log_next_track_completed(started_at, "repeat_track_list")
-            elif self.mode == Mode.Random and not self.is_playlist:
+            elif self.mode == Mode.RandomRepeat or (
+                self.mode == Mode.Random and not self.is_playlist
+            ):
                 self.shuffle(True)
                 self._set_next_playback_context(started_at)
                 self.play_by_index(self._index_list[0] if self._index_list else 0)
                 self._log_next_track_completed(started_at, "random")
             else:
                 raise errors.NoNextTrackError()
+
+    def _reshuffle_avoiding_repeat(self) -> None:
+        """New random order for the next pass; never starts with the song that just played."""
+        self.shuffle(True)
+        index_list = getattr(self, "_index_list", None)
+        if index_list and len(index_list) > 1 and index_list[0] == self.track_index:
+            index_list[0], index_list[1] = index_list[1], index_list[0]
 
     def _set_next_playback_context(self, started_at: float) -> None:
         self._pending_playback_context = {
@@ -623,7 +632,7 @@ class Player:
     def previous(self) -> None:
         track_index = self.track_index
         if len(self.track_list) > 0:
-            if self.mode == Mode.Random:
+            if self.mode in RANDOM_MODES:
                 self._sync_index_list()
                 try:
                     current_position = self._index_list.index(self.track_index)
