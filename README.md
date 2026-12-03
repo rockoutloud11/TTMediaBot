@@ -59,7 +59,7 @@ Paste a Spotify or Deezer link after **u** (play) or **qa** (queue), or after **
 
 - **Tracks, albums and playlists** work on both sites. Spotify artist links add the artist's popular songs.
 - **Short links** (`spotify.link`, `link.deezer.com`) work too.
-- At most the first 100 songs of an album or playlist are added (Spotify's public pages give about 50 for big playlists). Private playlists cannot be read.
+- At most the first 100 songs of an album or playlist are added. That is all Spotify's public pages show: a playlist of any size gives its first 100 songs (the playlists Spotify makes itself give 50). Private playlists cannot be read.
 - Albums and playlists queue instantly; each song is looked up as its turn comes.
 
 ## 🔀 Switching from JoaoDEVWHADS/TTMediaBot
