@@ -4,6 +4,13 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 ---
 
+## 🔀 December 3, 2026 — Random and Repeat All
+
+- **New playback mode `rrnd` ("Random, repeat all")** for `m`. The queue or playlist is shuffled, every song plays once, then it is reshuffled and keeps going. The first song of a new pass is never the one that just played. Plain `rnd` still stops after one pass through a playlist.
+- **`m` now accepts names as well as codes**: `m random`, `m shuffle`, `m repeat random`, `m repeat track list` and so on. Before, only the short codes (`rnd`, `tl`...) worked.
+
+---
+
 ## 📻 December 2, 2026 — radio-browser.info Links and Cleaner Radio Status
 
 - **Any web page can now be played with `u` and `qa`, not just the sites listed above.** If a link is a page rather than audio, the bot opens it and looks for the sound inside: audio and video tags, social-sharing tags, playlist (`.pls`, `.m3u`, `.m3u8`) and stream links, stream addresses in the page's scripts, and embedded players. It tests the best candidates and plays the first that works, and names the track after the page title. Direct audio links and live streams are left exactly as before. Pages that build everything with JavaScript and show no audio in their source may still fail; the bot then says "No playable audio found in that page".

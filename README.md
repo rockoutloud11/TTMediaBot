@@ -235,7 +235,7 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | **sb** | `[seconds]` | Seeks backward. Default step if no arg. |
 | **sf** | `[seconds]` | Seeks forward. Default step if no arg. |
 | **c** | `[number/?]` | Selects a positive or negative track index; without an argument or with `?`, reports the current position. |
-| **m** | `[mode]` | Sets playback mode: `SingleTrack`, `RepeatTrack`, `TrackList`, `RepeatTrackList`, `Random`. |
+| **m** | `[mode]` | Sets playback mode. Short codes: `st` single track, `rt` repeat track, `tl` track list, `rtl` repeat track list, `rnd` random (shuffle, each song once), `rrnd` random and repeat all (shuffle, reshuffle and keep going). Plain names work too, for example `m random` or `m repeat random`. |
 | **sp** | `[0.25-4]` | Sets playback speed. |
 | **sv** | `[service]` | Switches service (e.g., `sv yt`, `sv ytm`). |
 | **f** | `[+/-][num]` | Favorites management. `f` lists. `f +` adds current. `f -` removes. `f [num]` plays. |
