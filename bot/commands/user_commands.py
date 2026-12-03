@@ -7,7 +7,7 @@ import zipfile
 from typing import List, Optional, TYPE_CHECKING
 
 from bot.commands.command import Command
-from bot.player.enums import Mode, State, TrackType
+from bot.player.enums import RANDOM_MODES, Mode, State, TrackType
 from bot.TeamTalk.structs import User, UserRight
 from bot import errors, app_vars, utils
 
@@ -323,6 +323,28 @@ class ModeCommand(Command):
             "MODE Sets the playback mode. If no mode is specified, the current mode and a list of modes are displayed"
         )
 
+    @staticmethod
+    def _find_mode(arg: str) -> Mode:
+        """Accepts the short code (rnd) or the name (random, repeat random...)."""
+        text = arg.strip().lower()
+        aliases = {
+            "singletrack": Mode.SingleTrack,
+            "repeattrack": Mode.RepeatTrack,
+            "tracklist": Mode.TrackList,
+            "repeattracklist": Mode.RepeatTrackList,
+            "random": Mode.Random,
+            "shuffle": Mode.Random,
+            "randomrepeat": Mode.RandomRepeat,
+            "repeatrandom": Mode.RandomRepeat,
+            "shufflerepeat": Mode.RandomRepeat,
+            "repeatshuffle": Mode.RandomRepeat,
+            "randomrepeatall": Mode.RandomRepeat,
+        }
+        key = "".join(ch for ch in text if ch.isalnum())
+        if key in aliases:
+            return aliases[key]
+        return Mode(text)
+
     def __call__(self, arg: str, user: User) -> Optional[str]:
         self.mode_names = {
             Mode.SingleTrack: self.translator.translate("Single Track"),
@@ -330,6 +352,7 @@ class ModeCommand(Command):
             Mode.TrackList: self.translator.translate("Track list"),
             Mode.RepeatTrackList: self.translator.translate("Repeat track list"),
             Mode.Random: self.translator.translate("Random"),
+            Mode.RandomRepeat: self.translator.translate("Random, repeat all"),
         }
         mode_help = self.translator.translate(
             "Current mode: {current_mode}\n{modes}"
@@ -344,10 +367,10 @@ class ModeCommand(Command):
         )
         if arg:
             try:
-                mode = Mode(arg.lower())
-                if mode == Mode.Random:
+                mode = self._find_mode(arg)
+                if mode in RANDOM_MODES and self.player.mode not in RANDOM_MODES:
                     self.player.shuffle(True, preserve_current=True)
-                if self.player.mode == Mode.Random and mode != Mode.Random:
+                if self.player.mode in RANDOM_MODES and mode not in RANDOM_MODES:
                     self.player.shuffle(False)
                 self.player.mode = Mode(mode)
                 return self.translator.translate("Current mode: {mode}").format(
