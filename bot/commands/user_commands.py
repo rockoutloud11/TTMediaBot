@@ -863,6 +863,9 @@ class DownloadPlaylistCommand(Command):
 # ===========================================================================
 
 class QueueAddCommand(Command):
+    # QueueNextCommand turns this on: new tracks go to the front of the queue.
+    insert_next = False
+
     @property
     def help(self) -> str:
         return self.translator.translate(
@@ -942,10 +945,17 @@ class QueueAddCommand(Command):
                 self.run_async(self.player.play, [started])
 
         first_position = None
-        for track in tracks:
-            position = self.player.queue.add(track)
-            if first_position is None:
-                first_position = position
+        if self.insert_next and tracks:
+            self.player.queue.add_next(tracks)
+            first_position = 1
+        else:
+            for track in tracks:
+                position = self.player.queue.add(track)
+                if first_position is None:
+                    first_position = position
+
+        if self.insert_next and started is None and tracks:
+            return self._announce_next(tracks, user)
 
         if self.config.general.send_channel_messages:
             if started is not None and not tracks:
@@ -975,6 +985,35 @@ class QueueAddCommand(Command):
         return self.translator.translate(
             "Added {count} tracks to the queue, positions {first} to {last}"
         ).format(count=len(tracks), first=first_position, last=first_position + len(tracks) - 1)
+
+
+class QueueNextCommand(QueueAddCommand):
+    insert_next = True
+
+    @property
+    def help(self) -> str:
+        return self.translator.translate(
+            "QUERY, NUMBER or URL Queues to play next, before everything already in the queue: a search for QUERY (top result), result NUMBER from your last search list, or the track(s) at URL. Several tracks keep their order. If nothing is playing, starts immediately"
+        )
+
+    def _announce_next(self, tracks: List, user: User) -> str:
+        if self.config.general.send_channel_messages:
+            if len(tracks) == 1:
+                announcement = self.translator.translate(
+                    "{nickname} queued next: {track}"
+                ).format(nickname=user.nickname, track=tracks[0].name)
+            else:
+                announcement = self.translator.translate(
+                    "{nickname} queued {count} tracks to play next"
+                ).format(nickname=user.nickname, count=len(tracks))
+            self.run_async(self.ttclient.send_message, announcement, type=2)
+        if len(tracks) == 1:
+            return self.translator.translate("Plays next: {track}").format(
+                track=tracks[0].name
+            )
+        return self.translator.translate(
+            "{count} tracks will play next, in this order"
+        ).format(count=len(tracks))
 
 
 class QueueListCommand(Command):

@@ -65,6 +65,7 @@ class CommandProcessor:
             "jc": user_commands.JoinChannelCommand,
             # --- Fila de reprodução ---
             "qa": user_commands.QueueAddCommand,
+            "qn": user_commands.QueueNextCommand,
             "ql": user_commands.QueueListCommand,
             "qr": user_commands.QueueRemoveCommand,
             "qc": user_commands.QueueClearCommand,
