@@ -53,11 +53,33 @@ class ServiceManager:
             "yt": YtService(bot, self.config.yt),
             "ytm": YtmService(bot, self.config.ytm),
         }
-        self.service: Service = self.services[self.config.default_service]
+        self._bot = bot
+        self._service: Service = self.services[self.config.default_service]
+        # The service picked last time with `sv` wins over config.json, so it
+        # survives a restart. Used only if it still exists and is usable.
+        saved = getattr(bot, "saved_settings", None)
+        chosen = self.services.get(saved.saved_service()) if saved else None
+        if chosen is not None and not chosen.hidden and chosen.is_enabled:
+            self._service = chosen
         self.fallback_service = app_vars.fallback_service
         import builtins
 
         builtins.__dict__["get_service_by_name"] = self.get_service_by_name
+
+    @property
+    def service(self) -> Service:
+        return self._service
+
+    @service.setter
+    def service(self, service: Service) -> None:
+        """Selecting a service (`sv`) is remembered across restarts."""
+        self._service = service
+        name = getattr(service, "name", None)
+        if name in self.services:
+            self.config.default_service = name  # so `sc` saves it too
+            store = getattr(self._bot, "saved_settings", None)
+            if store is not None:
+                store.update(service=name)
 
     def initialize(self) -> None:
         logging.debug("Initializing services")
@@ -69,8 +91,9 @@ class ServiceManager:
             except errors.ServiceError as e:
                 service.is_enabled = False
                 service.error_message = str(e)
-                if self.service == service:
-                    self.service = self.services[self.fallback_service]
+                if self._service == service:
+                    # Not remembered: a failed start must not replace the user's choice.
+                    self._service = self.services[self.fallback_service]
         logging.debug("Services initialized")
 
     def get_service_by_name(self, name: str) -> Service:
