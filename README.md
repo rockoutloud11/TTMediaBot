@@ -230,14 +230,14 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | **s** | | Stops playback. |
 | **n** | `[number/?]` | Plays the next track, jumps to a positive or negative track index, or reports the current position with `?`. |
 | **b** | | Plays the previous track. |
-| **v** | `[0-100]` | Sets volume. No arg shows current volume. |
+| **v** | `[0-100]` | Sets volume. No arg shows current volume. The volume is remembered across restarts and reboots. |
 | **vn** | `[on/off/status]` | Volume leveling: brings every song to the same level using the loudness number YouTube stores for each song, so you do not keep changing the volume. Nothing changes inside a song. On by default. No argument switches it; `status` only reports. It applies to everyone from the next song, and is remembered after a restart only if an admin saves settings (`sc`). |
 | **sb** | `[seconds]` | Seeks backward. Default step if no arg. |
 | **sf** | `[seconds]` | Seeks forward. Default step if no arg. |
 | **c** | `[number/?]` | Selects a positive or negative track index; without an argument or with `?`, reports the current position. |
 | **m** | `[mode]` | Sets playback mode. Short codes: `st` single track, `rt` repeat track, `tl` track list, `rtl` repeat track list, `rnd` random (shuffle, each song once), `rrnd` random and repeat all (shuffle, reshuffle and keep going). Plain names work too, for example `m random` or `m repeat random`. |
 | **sp** | `[0.25-4]` | Sets playback speed. |
-| **sv** | `[service]` | Switches service (e.g., `sv yt`, `sv ytm`). |
+| **sv** | `[service]` | Switches service (e.g., `sv yt`, `sv ytm`). The choice is remembered across restarts and reboots. |
 | **f** | `[+/-][num]` | Favorites management. `f` lists. `f +` adds current. `f -` removes. `f [num]` plays. |
 | **gl** | | Gets a direct link to the current track. |
 | **dl** | | Downloads current track and uploads to channel. |
@@ -253,6 +253,7 @@ Send these commands to the bot via private message (PM) or in the channel (if en
 | **r** | `[number]` | Plays from Recents. `r` lists recents. |
 | **jc** | | Makes the bot join your current channel. |
 | **qa** | `[query / number / url]` | Adds to the queue: the top result for a search, result NUMBER from your last `sr` search list (the list is kept, so you can add several), or the track(s) at a URL (a playlist link adds every track; Spotify and Deezer links work too). Starts playing if nothing is. |
+| **qn** | `[query / number / url]` | Like **qa**, but the track goes to the front of the queue and plays next, before everything already queued. Several tracks (a playlist link) keep their order. Starts playing if nothing is. |
 | **ql** | | Lists all tracks currently in the queue. |
 | **qr** | `[number]` | Removes a specific track from the queue. |
 | **qc** | | Clears the entire queue. |

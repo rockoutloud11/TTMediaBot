@@ -4,6 +4,14 @@ All notable updates to this fork are documented here, in reverse chronological o
 
 ---
 
+## 🔁 December 13, 2026 — Queue Next, Remembered Settings, Reconnecting
+
+- **New command `qn`** works like `qa` (search, result number or link) but puts the track at the **front of the queue**, so it plays next. A playlist link keeps its order at the front. Two in a row: the latest plays first.
+- **Volume and service are remembered.** `v` and `sv` only changed the running bot, so a restart or reboot put them back to the values in `config.json` (volume 50, the default service). They are now saved in `data/saved_settings.json` each time you change them and read back at startup; `sc` saves them into `config.json` too. The last use wins over `config.json`; delete `saved_settings.json` to go back to the config values. If the remembered service cannot start (for example the internet is down when the bot starts), the bot uses `yt` for that run but remembers your choice for the next one.
+- **The bot now gets back onto the server after internet trouble.** The code that reconnects ran in one thread that could stall (no answer ever arrived) or die from a single error, and then nothing noticed. Now: an error in that thread no longer ends it; a connection that cannot even start is retried; a **watchdog** checks every few seconds, and if the bot has been off the server for 90 seconds it reconnects from scratch (or starts a new thread), repeating every 90 seconds. After three tries, if the server answers on its port (so the bot is stuck, not just offline) it restarts the bot (Docker brings it back, as `rs` does). If the server cannot be reached it keeps trying quietly. A finite `reconnection_attempts` that runs out now stops the whole bot, instead of leaving it half dead.
+
+---
+
 ## 🔀 December 3, 2026 — Random and Repeat All
 
 - **New playback mode `rrnd` ("Random, repeat all")** for `m`. The queue or playlist is shuffled, every song plays once, then it is reshuffled and keeps going. The first song of a new pass is never the one that just played. Plain `rnd` still stops after one pass through a playlist.
