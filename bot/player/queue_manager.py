@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections import deque
-from typing import List, Optional, TYPE_CHECKING
+from typing import Iterable, List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from bot.player.track import Track
@@ -18,6 +18,13 @@ class QueueManager:
         with self._lock:
             self._queue.append(track)
             return len(self._queue)
+
+    def add_next(self, tracks: Iterable[Track]) -> int:
+        """Puts tracks at the front of the queue, in the order given, so they play next. Returns how many."""
+        tracks = list(tracks)
+        with self._lock:
+            self._queue.extendleft(reversed(tracks))
+        return len(tracks)
 
     def pop_next(self) -> Optional[Track]:
         with self._lock:

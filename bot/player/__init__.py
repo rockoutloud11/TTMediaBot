@@ -677,6 +677,7 @@ class Player:
     def set_volume(self, volume: int) -> None:
         volume = volume if volume <= self.config.max_volume else self.config.max_volume
         self.volume = volume
+        self._remember_volume(volume)
         if self.config.volume_fading:
             n = 1 if self._player.volume < volume else -1
             for i in range(int(self._player.volume), volume, n):
@@ -684,6 +685,16 @@ class Player:
                 time.sleep(self.config.volume_fading_interval)
         else:
             self._player.volume = volume
+
+    def _remember_volume(self, volume: int) -> None:
+        """The volume is kept across restarts (and written by `sc`)."""
+        try:
+            self.config.default_volume = volume
+            store = getattr(getattr(self, "bot", None), "saved_settings", None)
+            if store is not None:
+                store.update(volume=volume)
+        except Exception as e:
+            logging.warning(f"[Player] Could not remember the volume: {e}")
 
     def get_speed(self) -> float:
         return self._player.speed
