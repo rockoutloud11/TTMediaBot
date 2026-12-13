@@ -25,6 +25,9 @@ from bot import (
     translator,
     app_vars,
 )
+from bot.connection_watchdog import ConnectionWatchdog, server_answers
+from bot.connection_watchdog import NEW_THREAD, OK, RECONNECT, RESTART
+from bot.saved_settings import SavedSettings
 from bot.youtube_login_watch import YouTubeLoginWatch
 
 
@@ -50,6 +53,11 @@ class Bot:
                 "The configuration file cannot be accessed due to a permission error or is already used by another instance of the bot"
             )
         self.config = self.config_manager.config
+        # Volume and service chosen while running are kept across restarts.
+        self.saved_settings = SavedSettings(self.config_manager.config_dir)
+        saved_volume = self.saved_settings.saved_volume(self.config.player.max_volume)
+        if saved_volume is not None:
+            self.config.player.default_volume = saved_volume
         self.translator = translator.Translator(self.config.general.language)
         try:
             if cache_file_name:
@@ -77,7 +85,13 @@ class Bot:
         self.module_manager = modules.ModuleManager(self)
         self.command_processor = commands.CommandProcessor(self)
         self.youtube_login_watch = YouTubeLoginWatch(self)
-        
+        self.connection_watchdog = ConnectionWatchdog(
+            lambda: server_answers(
+                self.config.teamtalk.hostname, self.config.teamtalk.tcp_port
+            )
+        )
+        self._connection_checked_at = 0.0
+
         # JC command tracking
         self.jc_requested_by_user_id: Optional[int] = None
         self.default_channel = self.config.teamtalk.channel
@@ -147,6 +161,8 @@ class Bot:
             except queue.Empty:
                 pass
             
+            self._watch_teamtalk_connection()
+
             # Check for periodic pre-warming
             if time.time() - self.last_pre_warm_time >= self.pre_warm_interval:
                 self.last_pre_warm_time = time.time()
@@ -167,6 +183,38 @@ class Bot:
                     pass
 
             time.sleep(app_vars.loop_timeout)
+
+    def _watch_teamtalk_connection(self) -> None:
+        """Every few seconds: is the bot on the server? If not for too long, step in."""
+        now = time.monotonic()
+        if now - self._connection_checked_at < 5:
+            return
+        self._connection_checked_at = now
+        try:
+            ttclient = self.ttclient
+            action = self.connection_watchdog.check(
+                now,
+                connected=ttclient.state == TeamTalk.State.CONNECTED,
+                thread_alive=ttclient.thread.is_alive(),
+            )
+            if action == OK:
+                return
+            if action == RECONNECT:
+                logging.warning("[Watchdog] Not on the server for a while; reconnecting")
+                ttclient.disconnect()
+                ttclient.connect()
+            elif action == NEW_THREAD:
+                logging.warning("[Watchdog] Starting a new TeamTalk thread and reconnecting")
+                ttclient.restart_thread()
+            elif action == RESTART:
+                logging.error(
+                    "[Watchdog] The server answers but the bot cannot get back on it; "
+                    "restarting the bot"
+                )
+                logging.shutdown()
+                os._exit(1)
+        except Exception as e:
+            logging.error(f"[Watchdog] Check failed: {e}")
 
     def _perform_periodic_pre_warm(self):
         logging.info("Starting periodic pre-warming for services...")
