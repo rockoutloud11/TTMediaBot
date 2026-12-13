@@ -27,9 +27,42 @@ class TeamTalkThread(Thread):
         self.ttclient = ttclient
 
     def run(self) -> None:
+        self._close = False
         if self.config.event_handling.load_event_handlers:
             self.event_handlers = self.import_event_handlers()
-        self._close = False
+        # One bad event or a failed call must not end this thread: with it
+        # gone the bot can never reconnect and stays offline until restarted.
+        while not self._close:
+            try:
+                self._run_loop()
+            except Exception:
+                logging.exception("TeamTalk thread hit an error; carrying on")
+                time.sleep(1)
+
+    def _give_up(self, message: str) -> None:
+        """Out of retries: stop the whole bot (Docker starts it again) instead of leaving a dead thread."""
+        logging.error(message)
+        logging.shutdown()
+        os._exit(1)
+
+    def _reconnect(self) -> None:
+        self.ttclient.disconnect()
+        while not self._close:
+            time.sleep(self.config.reconnection_timeout)
+            self.ttclient.reconnect_attempt += 1
+            try:
+                if self.ttclient.connect():
+                    return
+            except Exception as e:
+                logging.warning(f"Could not start connecting to the server: {e}")
+            logging.warning("Reconnecting did not start; trying again")
+            if (
+                self.config.reconnection_attempts >= 0
+                and self.ttclient.reconnect_attempt >= self.config.reconnection_attempts
+            ):
+                self._give_up("Connection error")
+
+    def _run_loop(self) -> None:
         while not self._close:
             event = self.ttclient.get_event(self.ttclient.tt.getMessage())
             if event.event_type == EventType.NONE:
@@ -73,13 +106,9 @@ class TeamTalkThread(Thread):
                     < self.config.reconnection_attempts
                     or self.config.reconnection_attempts < 0
                 ):
-                    self.ttclient.disconnect()
-                    time.sleep(self.config.reconnection_timeout)
-                    self.ttclient.connect()
-                    self.ttclient.reconnect_attempt += 1
+                    self._reconnect()
                 else:
-                    logging.error("Connection error")
-                    sys.exit(1)
+                    self._give_up("Connection error")
             elif event.event_type == EventType.CON_SUCCESS:
                 self.ttclient.reconnect_attempt = 0
                 self.ttclient.login()
@@ -95,8 +124,7 @@ class TeamTalkThread(Thread):
                         time.sleep(self.config.reconnection_timeout)
                         self.ttclient.login()
                     else:
-                        logging.error("Login error")
-                        sys.exit(1)
+                        self._give_up("Login error")
                 else:
                     logging.warning("Failed to join channel")
                     if (
@@ -108,8 +136,7 @@ class TeamTalkThread(Thread):
                         time.sleep(self.config.reconnection_timeout)
                         self.ttclient.join()
                     else:
-                        logging.error("Error joining channel")
-                        sys.exit(1)
+                        self._give_up("Error joining channel")
             elif event.event_type == EventType.MYSELF_LOGGEDIN:
                 self.ttclient.user_account = event.user_account
                 self.ttclient.reconnect_attempt = 0

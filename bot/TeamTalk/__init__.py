@@ -75,6 +75,7 @@ def split(text: str, max_length: int = app_vars.max_message_length) -> List[str]
 
 class TeamTalk:
     def __init__(self, bot: Bot) -> None:
+        self._bot = bot
         self.config = bot.config.teamtalk
         self.translator = bot.translator
         TeamTalkPy.setLicense(
@@ -110,7 +111,8 @@ class TeamTalk:
         self.tt.closeTeamTalk()
         logging.debug("Teamtalk closed")
 
-    def connect(self) -> None:
+    def connect(self) -> bool:
+        """Starts connecting. Returns False when the attempt could not even start."""
         self.state = State.CONNECTING
         if self.config.encrypted:
             ctx = TeamTalkPy.EncryptionContext()
@@ -135,7 +137,7 @@ class TeamTalk:
                 except Exception as e:
                     logging.warning(f"Failed to dynamically fetch server certificate: {e}")
             self.tt.setEncryptionContext(ctx)
-        self.tt.connect(
+        started = self.tt.connect(
             _str(self.config.hostname),
             self.config.tcp_port,
             self.config.udp_port,
@@ -143,6 +145,19 @@ class TeamTalk:
             0,
             self.config.encrypted,
         )
+        if not started:
+            logging.warning("The connection to the server could not be started")
+            self.state = State.NOT_CONNECTED
+        return bool(started)
+
+    def restart_thread(self) -> None:
+        """Replaces a TeamTalk thread that has died, then connects again."""
+        if self.thread.is_alive():
+            return
+        self.thread = TeamTalkThread(self._bot, self)
+        self.thread.start()
+        self.disconnect()
+        self.connect()
 
     def disconnect(self) -> None:
         self.tt.disconnect()
